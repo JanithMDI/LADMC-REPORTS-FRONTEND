@@ -1,56 +1,73 @@
 function getItemizedBillHtml(data: any[]): string {
-  // Use first record for patient info
-  const patient = data && data.length > 0 ? data[0] : {};
-  const totalAmount = data ? data.reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0) : 0;
+	// Use first record for patient info
+	const patient = data && data.length > 0 ? data[0] : {};
+	const roomCharge = parseFloat(patient.room_chg) || 0;
 
-  // Parse insurance fields
-  const [primaryInsName = "", plan = "", primaryPolicyNo = ""] = (patient.primary_insurance_data || "").split(":");
-  const [secondaryInsName = "", secondaryPlan = "", secondaryPolicyNo = ""] = (patient.secondary_insurance_data || "").split(":");
+	const totalAmount =
+		(data || []).reduce(
+			(sum, row) => sum + (parseFloat(row.amount) || 0),
+			0,
+		) + roomCharge;
 
-  // Format amount with thousand separator
-  const formatAmount = (num: number) =>
-    num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	// Parse insurance fields
+	const [primaryInsName = "", plan = "", primaryPolicyNo = ""] = (
+		patient.primary_insurance_data || ""
+	).split(":");
+	const [secondaryInsName = "", secondaryPlan = "", secondaryPolicyNo = ""] =
+		(patient.secondary_insurance_data || "").split(":");
 
-  // Helper for date formatting: MM-DD-YYYY
-//   const formatDate = (dateStr?: string) => {
-//     if (!dateStr) return "";
-//     const d = new Date(dateStr);
-//     const mm = String(d.getMonth() + 1).padStart(2, "0");
-//     const dd = String(d.getDate()).padStart(2, "0");
-//     const yyyy = d.getFullYear();
-//     return `${mm}-${dd}-${yyyy}`;
-//   };
+	// Format amount with thousand separator
+	const formatAmount = (num: number) =>
+		num.toLocaleString("en-US", {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		});
 
-    const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "";
-    const [year, month, day] = dateStr.split("T")[0].split("-");
-    if (!year || !month || !day) return "";
-    return `${month}-${day}-${year}`;
-    };
+	// Helper for date formatting: MM-DD-YYYY
+	//   const formatDate = (dateStr?: string) => {
+	//     if (!dateStr) return "";
+	//     const d = new Date(dateStr);
+	//     const mm = String(d.getMonth() + 1).padStart(2, "0");
+	//     const dd = String(d.getDate()).padStart(2, "0");
+	//     const yyyy = d.getFullYear();
+	//     return `${mm}-${dd}-${yyyy}`;
+	//   };
 
-  // Group by Department
-  const grouped: Record<string, any[]> = {};
-  (data || []).forEach(row => {
-    if (!grouped[row.Department]) grouped[row.Department] = [];
-    grouped[row.Department].push(row);
-  });
+	const formatDate = (dateStr?: string) => {
+		if (!dateStr) return "";
+		const [year, month, day] = dateStr.split("T")[0].split("-");
+		if (!year || !month || !day) return "";
+		return `${month}-${day}-${year}`;
+	};
 
-  // Build grouped rows with subtotals
-  let chargesRows = "";
-  Object.entries(grouped).forEach(([dept, rows]) => {
-    let deptTotal = 0;
-    chargesRows += rows.map(row => {
-    const date = row.chg_date
-      ? (() => {
-        const d = new Date(row.chg_date);
-        const mm = String(d.getMonth() + 1).padStart(2, "0");
-        const dd = String(d.getDate()).padStart(2, "0");
-        const yy = String(d.getFullYear()).slice(-2);
-        return `${mm}-${dd}-${yy}`;
-        })()
-      : "";
-      deptTotal += parseFloat(row.amount) || 0;
-      return `
+	// Group by Department
+	const grouped: Record<string, any[]> = {};
+	(data || []).forEach((row) => {
+		if (!grouped[row.Department]) grouped[row.Department] = [];
+		grouped[row.Department].push(row);
+	});
+
+	// Build grouped rows with subtotals
+	let chargesRows = "";
+
+	Object.entries(grouped).forEach(([dept, rows]) => {
+		let deptTotal = 0;
+		chargesRows += rows
+			.map((row) => {
+				const date = row.chg_date
+					? (() => {
+							const d = new Date(row.chg_date);
+							const mm = String(d.getMonth() + 1).padStart(
+								2,
+								"0",
+							);
+							const dd = String(d.getDate()).padStart(2, "0");
+							const yy = String(d.getFullYear()).slice(-2);
+							return `${mm}-${dd}-${yy}`;
+						})()
+					: "";
+				deptTotal += parseFloat(row.amount) || 0;
+				return `
         <tr style="font-family: Courier New; font-size: 16px;">
           <td style="width: 13%; padding-bottom: 0;">${date}</td>
           <td style="width: 10%; padding-bottom: 0;">${row.price_code || ""}</td>
@@ -60,16 +77,42 @@ function getItemizedBillHtml(data: any[]): string {
           <td style="width: 10%; padding-bottom: 0; text-align: right;">${row.amount != null ? formatAmount(parseFloat(row.amount)) : ""}</td>
         </tr>
       `;
-    }).join("");
+			})
+			.join("");
 
-    chargesRows += `<tr style="font-family: Courier New; font-size: 16px;">
+		chargesRows += `<tr style="font-family: Courier New; font-size: 16px;">
             <td>LAB</td>
             <td colspan="4" style="text-align: center; ">DEPT ${dept} TOTALS</td>
             <td  style="border-top: 1px solid black; text-align: right;">${formatAmount(deptTotal)}</td>
         </tr>`;
-  });
+	});
+	// Add room charges as the last row
+	if (roomCharge > 0) {
+		const roomDate = patient.room_chg_date
+			? formatDate(patient.room_chg_date)
+			: "";
 
-  return `
+		chargesRows += `
+    <tr style="font-family: Courier New; font-size: 16px;">
+      <td style="width: 13%; padding-bottom: 0;">${roomDate}</td>
+      <td style="width: 10%; padding-bottom: 0;"></td>
+      <td style="width: 40%; padding-bottom: 0;">
+        ROOM CHARGES - ${patient.room_type || ""}
+      </td>
+      <td style="width: 7%; padding-bottom: 0;">
+        ${patient.room_days || ""}
+      </td>
+      <td style="width: 10%; padding-bottom: 0; text-align: right;">
+        ${formatAmount(parseFloat(patient.room_rate) || 0)}
+      </td>
+      <td style="width: 10%; padding-bottom: 0; text-align: right;">
+        ${formatAmount(roomCharge)}
+      </td>
+    </tr>
+  `;
+	}
+
+	return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -151,20 +194,25 @@ function getItemizedBillHtml(data: any[]): string {
                   ${patient.pat_name || ""}
                   <br>
                   ${
-                    patient.pat_address
-                      ? patient.pat_address
-                          .split(",")
-                          .map((line: string, idx: number, arr: string[]) =>
-                            line.trim()
-                              ? idx < arr.length - 1
-                                ? `${line.trim()},<br>`
-                                : `${line.trim()}<br>`
-                              : ""
-                          )
-                          .filter(Boolean)
-                          .join("")
-                      : ""
-                  }
+						patient.pat_address
+							? patient.pat_address
+									.split(",")
+									.map(
+										(
+											line: string,
+											idx: number,
+											arr: string[],
+										) =>
+											line.trim()
+												? idx < arr.length - 1
+													? `${line.trim()},<br>`
+													: `${line.trim()}<br>`
+												: "",
+									)
+									.filter(Boolean)
+									.join("")
+							: ""
+					}
                 </p>
             </td>
             <td style="width: 50%;  padding:0; border: 1px solid black; border-top: 0; vertical-align: top;">
@@ -212,14 +260,14 @@ function getItemizedBillHtml(data: any[]): string {
             <td>${primaryPolicyNo}</td>
         </tr>
         ${
-          secondaryInsName
-            ? `<tr>
+			secondaryInsName
+				? `<tr>
                 <td> 2.${secondaryInsName}</td>
                 <td>${secondaryPlan}</td>
                 <td>${secondaryPolicyNo}</td>
               </tr>`
-            : ""
-        }
+				: ""
+		}
     </table>
 
     <table>
